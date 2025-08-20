@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Pixel Art Sandbox</title>
+  <style>
+    :root{
+      --bg:#0b0f14; --panel:#0f1520; --muted:#93a1b0; --text:#e6edf3; --accent:#7c9cff; --accent-2:#a78bfa;
+      --cell-size:20px; /* base cell size before zoom */
+    }
+    *{box-sizing:border-box}
+    body{margin:0;background:radial-gradient(1200px 800px at 120% -10%, #1a2030, #0b0f14);color:var(--text);font-family:Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Apple Color Emoji","Segoe UI Emoji"}
+    header{position:sticky;top:0;z-index:5;background:linear-gradient(180deg, rgba(11,15,20,.95), rgba(11,15,20,.7) 60%, transparent);backdrop-filter: blur(8px)}
+    .wrap{max-width:1100px;margin:0 auto;padding:14px 16px}
+
+    .toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+    .toolbar .group{display:flex;gap:8px;align-items:center;padding:8px;border:1px solid #1f2937;border-radius:16px;background:linear-gradient(180deg,#0f1520,#0c111b)}
+    .toolbar label{font-size:12px;color:var(--muted)}
+    .btn{appearance:none;border:1px solid #263244;background:linear-gradient(180deg,#141a27,#0f1420);color:var(--text);padding:8px 12px;border-radius:12px;cursor:pointer;transition:transform .04s ease, box-shadow .2s ease}
+    .btn:hover{box-shadow:0 0 0 2px #1b2536}
+    .btn:active{transform:translateY(1px)}
+    .btn.primary{border-color:#3b82f6;background:linear-gradient(180deg, #3756ff, #2a40c9);}
+    .btn.ghost{background:transparent}
+    .pill{display:flex;align-items:center;gap:6px;border:1px solid #263244;border-radius:999px;padding:6px 10px;background:#0e1421}
+
+    .palette{display:flex;gap:6px}
+    .swatch{width:22px;height:22px;border-radius:6px;border:1px solid rgba(255,255,255,.15);cursor:pointer}
+
+    main{display:grid;grid-template-columns: 1fr 320px;gap:14px;align-items:start;padding:16px}
+    @media (max-width: 980px){main{grid-template-columns:1fr}}
+
+    .stage{position:relative;border:1px solid #1f2937;border-radius:16px;padding:14px;background:linear-gradient(180deg,#0f1520,#0c111b)}
+    .grid{--size:16; --zoom:1; display:grid;grid-template-columns:repeat(var(--size), calc(var(--cell-size) * var(--zoom)));grid-auto-rows: calc(var(--cell-size) * var(--zoom));gap:0;image-rendering:pixelated;user-select:none}
+    .cell{width:calc(var(--cell-size) * var(--zoom));height:calc(var(--cell-size) * var(--zoom));outline:1px solid transparent}
+    .grid.show-lines .cell{outline-color:rgba(255,255,255,.06)}
+    .hud{position:absolute;inset:auto 10px 10px auto;display:flex;gap:8px}
+
+    .side{border:1px solid #1f2937;border-radius:16px;padding:14px;background:linear-gradient(180deg,#0f1520,#0c111b);display:flex;flex-direction:column;gap:12px}
+    .side h3{margin:.2rem 0;font-size:14px;color:var(--muted);font-weight:600}
+    .side .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+    .divider{height:1px;background:#1f2937;margin:4px 0}
+    .kbd{font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace; font-size:12px;background:#121827;border:1px solid #223047;border-radius:6px;padding:2px 6px;color:#bcd;}
+    .note{color:#9bb1c7;font-size:12px}
+    footer{color:#789; font-size:12px; text-align:center; padding:12px}
+    a{color:#9bbcff}
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <div class="toolbar">
+        <div class="group">
+          <label for="gridSize">Grid</label>
+          <select id="gridSize" class="btn">
+            <option value="16">16×16</option>
+            <option value="24">24×24</option>
+            <option value="32">32×32</option>
+            <option value="48">48×48</option>
+          </select>
+          <button id="toggleLines" class="btn">Grid Lines</button>
+          <div class="pill"><label>Zoom</label>
+            <input id="zoom" type="range" min="0.6" max="2.5" value="1" step="0.1">
+          </div>
+        </div>
+        <div class="group">
+          <label>Color</label>
+          <input id="color" type="color" value="#5eead4" class="btn" style="padding:6px;width:44px;height:36px">
+          <div class="palette" id="palette"></div>
+          <button id="eyedropper" class="btn">Eyedropper</button>
+          <button id="eraser" class="btn">Eraser</button>
+        </div>
+        <div class="group">
+          <button id="undo" class="btn">Undo</button>
+          <button id="clear" class="btn">Clear</button>
+          <button id="randomFace" class="btn">Random Face</button>
+        </div>
+        <div class="group">
+          <button id="exportPNG" class="btn primary">Save PNG</button>
+          <button id="copyEmoji" class="btn">Copy Emoji Art</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="stage">
+      <div id="grid" class="grid show-lines" aria-label="pixel grid" role="grid"></div>
+      <div class="hud">
+        <span class="kbd">Drag to paint</span>
+        <span class="kbd">Shift = Fill row</span>
+        <span class="kbd">Alt = Fill col</span>
+      </div>
+    </section>
+
+    <aside class="side">
+      <h3>Tips</h3>
+      <div class="note">• Click swatches to change color. Use <span class="kbd">Undo</span> if needed.<br>• <b>Emoji Art</b> copies a text version you can paste anywhere.<br>• <b>Random Face</b> makes a symmetric avatar you can tweak.</div>
+      <div class="divider"></div>
+      <h3>Presets</h3>
+      <div class="row">
+        <button class="btn ghost" data-preset="avatar">Avatar 16×16</button>
+        <button class="btn ghost" data-preset="heart">Heart 24×24</button>
+        <button class="btn ghost" data-preset="space">Space Stars</button>
+      </div>
+      <div class="divider"></div>
+      <h3>About</h3>
+      <div class="note">Single‑file pixel sandbox by <a href="https://" target="_blank" rel="noreferrer">you</a>. No backend, no tracking. ✨</div>
+    </aside>
+  </main>
+
+  <footer>
+    Pro tip: Hold <span class="kbd">Shift</span> to fill a whole row, <span class="kbd">Alt</span> to fill a column.
+  </footer>
+
+  <script>
+    // ====== State ======
+    const el = (id)=>document.getElementById(id);
+    const gridEl = el('grid');
+    const sizeSel = el('gridSize');
+    const colorInput = el('color');
+    const zoomInput = el('zoom');
+    const toggleLinesBtn = el('toggleLines');
+    const eyedropBtn = el('eyedropper');
+    const eraserBtn = el('eraser');
+    const undoBtn = el('undo');
+    const clearBtn = el('clear');
+    const randomFaceBtn = el('randomFace');
+    const exportPNGBtn = el('exportPNG');
+    const copyEmojiBtn = el('copyEmoji');
+
+    let gridSize = parseInt(sizeSel.value,10);
+    let pixels = new Array(gridSize*gridSize).fill('#00000000'); // RGBA hex with 00 alpha means empty
+    let isPainting = false;
+    let mode = 'paint'; // 'paint' | 'erase' | 'pick'
+    const historyStack = [];
+
+    // Nice starter palette
+    const basePalette = ['#000000','#ffffff','#ef4444','#f59e0b','#fbbf24','#22c55e','#10b981','#06b6d4','#3b82f6','#6366f1','#8b5cf6','#ec4899','#f43f5e','#7c3aed','#a3e635','#fde68a'];
+
+    // ====== Helpers ======
+    const pushHistory = ()=>{ historyStack.push([...pixels]); if(historyStack.length>50) historyStack.shift(); };
+    const restoreFromHistory = ()=>{ if(historyStack.length){ pixels = historyStack.pop(); render(); } };
+    const idx = (r,c)=> r*gridSize + c;
+    const clamp = (n,min,max)=> Math.max(min, Math.min(max,n));
+
+    function setGridSize(n){
+      pushHistory();
+      gridSize = n; gridEl.style.setProperty('--size', n);
+      pixels = new Array(n*n).fill('#00000000');
+      render();
+    }
+
+    function render(){
+      // Build cells
+      const frag = document.createDocumentFragment();
+      gridEl.innerHTML='';
+      for(let r=0;r<gridSize;r++){
+        for(let c=0;c<gridSize;c++){
+          const cell = document.createElement('div');
+          cell.className='cell';
+          const color = pixels[idx(r,c)];
+          cell.style.background = parseColor(color);
+          cell.dataset.r=r; cell.dataset.c=c;
+          frag.appendChild(cell);
+        }
+      }
+      gridEl.appendChild(frag);
+    }
+
+    function parseColor(hex){
+      if(!hex || hex==='#00000000') return 'transparent';
+      return hex;
+    }
+
+    function paintAt(r,c, ev){
+      if(r<0||c<0||r>=gridSize||c>=gridSize) return;
+      const i = idx(r,c);
+      if(mode==='erase'){ pixels[i] = '#00000000'; }
+      else if(mode==='pick'){ colorInput.value = rgbaToHexA(pixels[i]||'#000000'); mode='paint'; highlightMode(); return; }
+      else {
+        const useColor = colorInput.value;
+        pixels[i] = normalizeHex(useColor);
+      }
+      // Fill helpers
+      if(ev && ev.shiftKey && mode!=='pick'){ // fill row
+        for(let col=0; col<gridSize; col++) pixels[idx(r,col)] = (mode==='erase')?'#00000000':normalizeHex(colorInput.value);
+      }
+      if(ev && ev.altKey && mode!=='pick'){ // fill column
+        for(let row=0; row<gridSize; row++) pixels[idx(row,c)] = (mode==='erase')?'#00000000':normalizeHex(colorInput.value);
+      }
+      // Update a few cells visually for performance
+      const cell = [...gridEl.children][i];
+      if(cell) cell.style.background = parseColor(pixels[i]);
+      if(ev && ev.shiftKey){ // re-render row
+        for(let col=0; col<gridSize; col++){
+          const ci = idx(r,col);
+          const cc = [...gridEl.children][ci]; if(cc) cc.style.background = parseColor(pixels[ci]);
+        }
+      }
+      if(ev && ev.altKey){ // re-render column
+        for(let row=0; row<gridSize; row++){
+          const ri = idx(row,c);
+          const rc = [...gridEl.children][ri]; if(rc) rc.style.background = parseColor(pixels[ri]);
+        }
+      }
+    }
+
+    function normalizeHex(h){
+      // ensure #RRGGBB
+      if(/^#([\da-f]{3})$/i.test(h)){
+        return '#' + h[1]+h[1]+h[2]+h[2]+h[3]+h[3];
+      }
+      if(/^#([\da-f]{6})$/i.test(h)) return h;
+      return '#000000';
+    }
+
+    function rgbaToHexA(h){
+      if(!h || h==='#00000000') return '#00000000';
+      if(/^#([\da-f]{6})$/i.test(h)) return h;
+      return normalizeHex(h);
+    }
+
+    function exportPNG(){
+      // draw to low-res canvas then scale up crisply
+      const base = document.createElement('canvas');
+      base.width = gridSize; base.height = gridSize;
+      const ctx = base.getContext('2d');
+      const imgData = ctx.createImageData(gridSize, gridSize);
+      for(let r=0;r<gridSize;r++){
+        for(let c=0;c<gridSize;c++){
+          const i = idx(r,c);
+          const {r:rr,g, b, a} = hexToRGBA(pixels[i]);
+          const j = (r*gridSize + c)*4;
+          imgData.data[j]=rr; imgData.data[j+1]=g; imgData.data[j+2]=b; imgData.data[j+3]=a;
+        }
+      }
+      ctx.putImageData(imgData,0,0);
+      // scale
+      const scale = Math.max(4, Math.floor(256 / gridSize));
+      const big = document.createElement('canvas');
+      big.width = gridSize*scale; big.height = gridSize*scale;
+      const bctx = big.getContext('2d');
+      bctx.imageSmoothingEnabled = false;
+      bctx.drawImage(base, 0,0, big.width, big.height);
+      const link = document.createElement('a');
+      link.download = `pixel-art-${gridSize}x${gridSize}.png`;
+      link.href = big.toDataURL('image/png');
+      link.click();
+    }
+
+    function hexToRGBA(hex){
+      if(!hex || hex==='#00000000') return {r:0,g:0,b:0,a:0};
+      hex = normalizeHex(hex);
+      const r = parseInt(hex.slice(1,3),16);
+      const g = parseInt(hex.slice(3,5),16);
+      const b = parseInt(hex.slice(5,7),16);
+      return {r,g,b,a:255};
+    }
+
+    function copyEmojiArt(){
+      // Palette of color emojis
+      const pal = [
+        {e:'⬛', c:[0,0,0]}, {e:'⬜', c:[255,255,255]}, {e:'🟥', c:[210,38,38]}, {e:'🟧', c:[238,127,0]}, {e:'🟨', c:[250,205,21]}, {e:'🟩', c:[34,197,94]}, {e:'🟦', c:[59,130,246]}, {e:'🟪', c:[139,92,246]}, {e:'🟫', c:[121,85,61]}
+      ];
+      const choose = (r,g,b)=>{
+        let best=0, dmin=1e9;
+        for(let i=0;i<pal.length;i++){
+          const [pr,pg,pb]=pal[i].c;
+          const d=(r-pr)*(r-pr)+(g-pg)*(g-pg)+(b-pb)*(b-pb);
+          if(d<dmin){dmin=d; best=i}
+        }
+        return pal[best].e;
+      };
+      let out='';
+      for(let r=0;r<gridSize;r++){
+        let row='';
+        for(let c=0;c<gridSize;c++){
+          const {r:rr,g,b,a} = hexToRGBA(pixels[idx(r,c)]);
+          if(a===0){ row += '⬛'; } else { row += choose(rr,g,b); }
+        }
+        out += row + (r<gridSize-1?'\n':'');
+      }
+      navigator.clipboard.writeText(out).then(()=>{
+        toast('Emoji art copied to clipboard!');
+      }).catch(()=>{
+        // Fallback
+        const ta=document.createElement('textarea'); ta.value=out; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta); toast('Emoji art copied.');
+      });
+    }
+
+    function toast(msg){
+      const t = document.createElement('div');
+      t.textContent = msg;
+      t.style.position='fixed'; t.style.bottom='16px'; t.style.left='50%'; t.style.transform='translateX(-50%)';
+      t.style.background='#0e1421'; t.style.border='1px solid #2a3953'; t.style.color='#cfe3ff'; t.style.padding='10px 14px'; t.style.borderRadius='10px'; t.style.zIndex='20';
+      document.body.appendChild(t); setTimeout(()=>{t.remove()}, 1500);
+    }
+
+    function randomFace(){
+      pushHistory();
+      pixels.fill('#00000000');
+      const bg = '#0b1220'; const fg = colorInput.value; // use current color for features
+      // fill background
+      for(let i=0;i<pixels.length;i++) pixels[i]=bg;
+      // simple symmetric face
+      const eyeRow = Math.floor(gridSize*0.35);
+      const eyeColL = Math.floor(gridSize*0.30);
+      const eyeColR = gridSize-1-eyeColL;
+      const eyeSize = Math.max(1, Math.floor(gridSize*0.07));
+      const mouthRow = Math.floor(gridSize*0.65);
+      const mouthWidth = clamp(Math.floor(gridSize*0.4 + Math.random()*gridSize*0.15), Math.floor(gridSize*0.25), Math.floor(gridSize*0.7));
+      const mouthColStart = Math.floor((gridSize - mouthWidth)/2);
+
+      // head oval-ish
+      const cx = (gridSize-1)/2, cy = (gridSize-1)/2; const rx = gridSize*0.35, ry = gridSize*0.42;
+      for(let r=0;r<gridSize;r++){
+        for(let c=0;c<gridSize;c++){
+          const dx=(c-cx)/rx, dy=(r-cy)/ry; if(dx*dx+dy*dy<=1){ pixels[idx(r,c)] = '#1a2540'; }
+        }
+      }
+      // eyes
+      for(let dr=0; dr<eyeSize; dr++){
+        for(let dc=0; dc<eyeSize; dc++){
+          pixels[idx(eyeRow+dr, eyeColL+dc)] = '#ffffff';
+          pixels[idx(eyeRow+dr, eyeColR-dc)] = '#ffffff';
+        }
+      }
+      // pupils
+      pixels[idx(eyeRow, eyeColL)] = fg; pixels[idx(eyeRow, eyeColR)] = fg;
+      // mouth
+      for(let c=mouthColStart; c<mouthColStart+mouthWidth; c++){
+        pixels[idx(mouthRow, c)] = fg;
+      }
+      render();
+    }
+
+    function applyPreset(name){
+      pushHistory();
+      pixels.fill('#00000000');
+      if(name==='avatar') { setGridSize(16); randomFace(); return; }
+      if(name==='heart') { setGridSize(24); drawHeart(); return; }
+      if(name==='space') { setGridSize(32); drawStars(); return; }
+    }
+
+    function drawHeart(){
+      // simple heart bitmap (24x24) using math
+      for(let r=0;r<gridSize;r++){
+        for(let c=0;c<gridSize;c++){
+          const x = (c - gridSize/2)/ (gridSize/2);
+          const y = (r - gridSize/2)/ (gridSize/2);
+          const eq = Math.pow(x*x + y*y - 0.3,3) - x*x*y*y*y; // heart-ish
+          if(eq < -0.02) pixels[idx(r,c)] = '#e11d48'; else pixels[idx(r,c)] = '#0b1220';
+        }
+      }
+      render();
+    }
+
+    function drawStars(){
+      // scattered stars
+      for(let i=0;i<pixels.length;i++) pixels[i] = '#050816';
+      for(let i=0;i<gridSize*gridSize*0.08;i++){
+        const r = Math.floor(Math.random()*gridSize);
+        const c = Math.floor(Math.random()*gridSize);
+        pixels[idx(r,c)] = Math.random()>.5 ? '#ffffff' : '#9ccaff';
+      }
+      render();
+    }
+
+    // ====== Events ======
+    function onPointerDown(e){
+      if(e.target.classList.contains('cell')){
+        pushHistory();
+        isPainting = true; const r=+e.target.dataset.r, c=+e.target.dataset.c; paintAt(r,c, e);
+      }
+    }
+    function onPointerMove(e){
+      if(!isPainting) return; const t=e.target; if(!t.classList.contains('cell')) return;
+      paintAt(+t.dataset.r, +t.dataset.c, e);
+    }
+    function onPointerUp(){ isPainting=false; }
+
+    gridEl.addEventListener('mousedown', onPointerDown);
+    gridEl.addEventListener('mousemove', onPointerMove);
+    window.addEventListener('mouseup', onPointerUp);
+    gridEl.addEventListener('touchstart', (e)=>{const t=e.target; if(t.classList.contains('cell')){e.preventDefault(); pushHistory(); isPainting=true; paintAt(+t.dataset.r, +t.dataset.c, e.touches[0]);}} ,{passive:false});
+    gridEl.addEventListener('touchmove', (e)=>{const t=document.elementFromPoint(e.touches[0].clientX, e.touches[0].clientY); if(t&&t.classList.contains('cell')){e.preventDefault(); paintAt(+t.dataset.r, +t.dataset.c, e.touches[0]);}} ,{passive:false});
+    window.addEventListener('touchend', ()=>{isPainting=false});
+
+    // Controls
+    sizeSel.addEventListener('change', ()=> setGridSize(parseInt(sizeSel.value,10)) );
+    zoomInput.addEventListener('input', ()=>{ gridEl.style.setProperty('--zoom', zoomInput.value); });
+    toggleLinesBtn.addEventListener('click', ()=> gridEl.classList.toggle('show-lines'));
+    eyedropBtn.addEventListener('click', ()=>{ mode = (mode==='pick') ? 'paint' : 'pick'; highlightMode(); });
+    eraserBtn.addEventListener('click', ()=>{ mode = (mode==='erase') ? 'paint' : 'erase'; highlightMode(); });
+    undoBtn.addEventListener('click', restoreFromHistory);
+    clearBtn.addEventListener('click', ()=>{ pushHistory(); pixels.fill('#00000000'); render(); });
+    randomFaceBtn.addEventListener('click', randomFace);
+    exportPNGBtn.addEventListener('click', exportPNG);
+    copyEmojiBtn.addEventListener('click', copyEmojiArt);
+
+    // Palette build
+    const paletteEl = document.getElementById('palette');
+    basePalette.forEach(col=>{ const s=document.createElement('button'); s.className='swatch'; s.style.background=col; s.title=col; s.addEventListener('click',()=>{colorInput.value=normalizeHex(col)}); paletteEl.appendChild(s); });
+
+    // Presets
+    document.querySelectorAll('[data-preset]').forEach(btn=> btn.addEventListener('click', (e)=> applyPreset(e.currentTarget.dataset.preset)) );
+
+    function highlightMode(){
+      eyedropBtn.style.outline = mode==='pick' ? '2px solid var(--accent)' : '';
+      eraserBtn.style.outline = mode==='erase' ? '2px solid var(--accent-2)' : '';
+    }
+
+    // Init
+    render();
+  </script>
+</body>
+</html>
